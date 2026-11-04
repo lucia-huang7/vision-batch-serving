@@ -1,0 +1,27 @@
+# Python and environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+# Secrets and machine-local state
+.env
+.env.*
+!.env.example
+.DS_Store
+# Dataset/model/generated runtime artifacts
+/data/
+/artifacts/
+/models/
+/mlruns/
+/mlartifacts/
+/runtime/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.log
