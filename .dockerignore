@@ -1,0 +1,12 @@
+# Paths excluded from the Docker build context.
+.git
+.venv
+data
+artifacts
+mlruns
+mlartifacts
+reports
+notebooks
+__pycache__
+.pytest_cache
+.ruff_cache
