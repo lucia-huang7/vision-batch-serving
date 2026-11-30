@@ -1,0 +1,14 @@
+# Runtime and development dependencies for training, serving and testing.
+torch
+torchvision
+numpy
+pillow
+scikit-learn
+mlflow
+fastapi
+uvicorn[standard]
+python-multipart
+prometheus-client
+httpx
+pytest
+ruff
