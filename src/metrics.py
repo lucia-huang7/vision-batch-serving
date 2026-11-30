@@ -1,0 +1,33 @@
+"""Prometheus metric definitions shared by serving and monitoring."""
+
+from prometheus_client import Counter, Gauge, Histogram
+
+REQUESTS = Counter("inference_requests", "Inference requests by response status", ["status"])
+LATENCY = Histogram(
+    "inference_request_latency_seconds",
+    "End-to-end request latency in seconds",
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0),
+)
+BATCH_SIZE = Histogram(
+    "inference_batch_size",
+    "Number of requests per inference batch",
+    buckets=(1, 2, 4, 8, 16),
+)
+QUEUE_DEPTH = Gauge("inference_queue_depth", "Requests waiting in the batching queue")
+REJECTED = Counter("inference_rejected", "Requests rejected because the queue was full")
+GPU_MEMORY = Gauge("gpu_memory_allocated_bytes", "Peak GPU memory allocated by the model")
+BRIGHTNESS = Histogram(
+    "image_brightness",
+    "Mean grayscale brightness of request images",
+    buckets=tuple(range(16, 256, 16)),
+)
+SHARPNESS = Histogram(
+    "image_sharpness",
+    "Laplacian variance of request images",
+    buckets=(10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000),
+)
+OUT_OF_RANGE = Counter(
+    "image_quality_out_of_range",
+    "Request images outside the clean validation range",
+    ["metric"],
+)
