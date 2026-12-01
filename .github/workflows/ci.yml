@@ -1,4 +1,4 @@
-# Lint and test workflow for pull requests and main.
+# Lint, test and container build for every pull request and for main.
 name: ci
 
 on:
@@ -6,8 +6,13 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
+    name: ruff and pytest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,3 +28,40 @@ jobs:
         run: ruff check .
       - name: Test
         run: pytest -q
+
+  container:
+    name: container build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space for the CUDA image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: vision-batch-serving:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test the container on CPU
+        run: |
+          docker run -d --name api -p 8000:8000 -e PLACEHOLDER_PRETRAINED=0 \
+            vision-batch-serving:ci
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8000/health && break
+            sleep 2
+          done
+          curl -sf http://localhost:8000/health
+          docker exec api python -c \
+            "from PIL import Image; Image.new('RGB', (320, 240), (180, 90, 40)).save('/tmp/food.jpg')"
+          docker cp api:/tmp/food.jpg food.jpg
+          curl -sf -F "file=@food.jpg;type=image/jpeg" http://localhost:8000/predict
+      - name: Container logs
+        if: always()
+        run: docker logs api || true
