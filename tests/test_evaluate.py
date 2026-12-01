@@ -12,7 +12,7 @@ class FixedModel(nn.Module):
     """Predicts the class given by the first feature of each input."""
 
     def forward(self, images):
-        return nn.functional.one_hot(images[:, 0].long(), 3).float()
+        return nn.functional.one_hot(images[:, 0, 0, 0].long(), 3).float()
 
 
 def loader(feature_classes, labels):
