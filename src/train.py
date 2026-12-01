@@ -1,6 +1,7 @@
 """Fine-tuning entry point with MLflow logging for the baseline and final model."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 
@@ -23,8 +24,22 @@ EXPERIMENT_NAME = "food101"
 DEFAULT_TRACKING_URI = "sqlite:///mlruns/mlflow.db"
 
 
-def parse_args():
+AUTOML_KEYS = ("backbone", "lr", "weight_decay")
+
+
+def load_automl_config(path):
+    """Read the AutoML winner (backbone, lr, weight_decay) written by src.automl."""
+    config = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {key: config[key] for key in AUTOML_KEYS}
+
+
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--automl-config",
+        default=None,
+        help="JSON from src.automl; sets backbone, lr and weight decay (flags still override)",
+    )
     parser.add_argument("--backbone", default=DEFAULT_BACKBONE, choices=sorted(BACKBONES))
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=128)
@@ -36,7 +51,10 @@ def parse_args():
     parser.add_argument("--version", default="1.0.0")
     parser.add_argument("--run-name", default="final")
     parser.add_argument("--output", default="artifacts/model.pt")
-    return parser.parse_args()
+    known, _ = parser.parse_known_args(argv)
+    if known.automl_config:
+        parser.set_defaults(**load_automl_config(known.automl_config))
+    return parser.parse_args(argv)
 
 
 @torch.inference_mode()
