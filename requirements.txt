@@ -2,6 +2,9 @@
 torch
 torchvision
 numpy
+pandas
+scipy
+matplotlib
 pillow
 scikit-learn
 mlflow
@@ -12,5 +15,5 @@ prometheus-client
 httpx
 pytest
 ruff
-matplotlib
-pandas
+ipykernel
+nbconvert
