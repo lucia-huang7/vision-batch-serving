@@ -1,0 +1,32 @@
+{
+  "reference": "clean validation split",
+  "reference_size": 7575,
+  "allowed_modes": [
+    "L",
+    "RGB"
+  ],
+  "min_side_px": 122,
+  "max_side_px": 512,
+  "aspect_ratio": [
+    0.564,
+    1.778
+  ],
+  "quality_ranges_p1_p99": {
+    "brightness": [
+      46.407,
+      178.519
+    ],
+    "contrast": [
+      24.494,
+      87.305
+    ],
+    "sharpness": [
+      45.185,
+      1516.61
+    ]
+  },
+  "psi_bands": {
+    "stable": 0.1,
+    "alarm": 0.25
+  }
+}
