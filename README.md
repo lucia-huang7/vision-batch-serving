@@ -39,11 +39,16 @@ All runs log to MLflow (`MLFLOW_TRACKING_URI`, default `sqlite:///mlruns/mlflow.
 python -m src.automl --trials 15
 #    writes reports/automl_results.md and artifacts/automl_best.json
 
-# 2. Baseline: frozen ResNet-18, 1 epoch (version 0.1.0)
-python -m src.train --freeze-backbone --epochs 1 --version 0.1.0     --run-name baseline --output artifacts/baseline.pt
+# 2. Baseline: frozen AutoML-winner backbone, 1 epoch (version 0.1.0).
+#    The winner's backbone is used; lr and weight decay stay at the defaults
+#    because the AutoML values were tuned for full fine-tuning.
+python -m src.train --automl-config artifacts/automl_best.json \
+    --lr 3e-4 --weight-decay 1e-4 --freeze-backbone --epochs 1 \
+    --version 0.1.0 --run-name baseline --output artifacts/baseline.pt
 
 # 3. Final: full fine-tune of the AutoML winner, 5 epochs (version 1.0.0)
-python -m src.train --automl-config artifacts/automl_best.json --epochs 5     --version 1.0.0 --run-name final --output artifacts/model.pt
+python -m src.train --automl-config artifacts/automl_best.json --epochs 5 \
+    --version 1.0.0 --run-name final --output artifacts/model.pt
 ```
 
 Use `--limit N` and a smaller `--batch-size` for a quick check on a small GPU. Explicit flags such as `--lr` override values read from `--automl-config`.
