@@ -1,8 +1,9 @@
-"""FastAPI inference service with a pass-through prediction path."""
+"""FastAPI inference service that routes requests through the dynamic batcher."""
 
 import io
 import time
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 
 import torch
 from fastapi import FastAPI, HTTPException, Response, UploadFile
@@ -10,12 +11,28 @@ from fastapi.concurrency import run_in_threadpool
 from PIL import Image, UnidentifiedImageError
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from src.metrics import LATENCY, REQUESTS
+from src.batcher import BatchConfig, DynamicBatcher, QueueFullError
+from src.metrics import GPU_MEMORY, LATENCY, REQUESTS
 from src.model import get_device, load_model
 from src.preprocess import eval_transform
 
 TOP_K = 3
 state = {}
+
+
+@torch.inference_mode()
+def predict_batch(tensors):
+    logits = state["model"](tensors.to(state["device"], non_blocking=True))
+    scores, indices = torch.softmax(logits, dim=1).topk(TOP_K, dim=1)
+    if state["device"].type == "cuda":
+        GPU_MEMORY.set(torch.cuda.max_memory_allocated())
+    return [
+        [
+            {"label": state["classes"][index], "score": score}
+            for score, index in zip(row_scores, row_indices)
+        ]
+        for row_scores, row_indices in zip(scores.tolist(), indices.tolist())
+    ]
 
 
 @asynccontextmanager
@@ -29,29 +46,23 @@ async def lifespan(app):
         device=device,
         transform=eval_transform(),
     )
+    batcher = DynamicBatcher(predict_batch, BatchConfig.from_env())
+    await batcher.start()
+    state["batcher"] = batcher
     yield
+    await batcher.stop()
     state.clear()
 
 
 app = FastAPI(title="Vision Batch Serving", lifespan=lifespan)
 
 
-def decode(data):
+def preprocess(data):
     try:
-        return Image.open(io.BytesIO(data)).convert("RGB")
+        image = Image.open(io.BytesIO(data)).convert("RGB")
     except (UnidentifiedImageError, OSError) as error:
         raise ValueError("invalid image") from error
-
-
-@torch.inference_mode()
-def predict_one(image):
-    tensor = state["transform"](image).unsqueeze(0).to(state["device"])
-    probabilities = torch.softmax(state["model"](tensor), dim=1)[0]
-    scores, indices = probabilities.topk(TOP_K)
-    return [
-        {"label": state["classes"][index], "score": score}
-        for score, index in zip(scores.tolist(), indices.tolist())
-    ]
+    return state["transform"](image)
 
 
 @app.post("/predict")
@@ -59,11 +70,17 @@ async def predict(file: UploadFile):
     start = time.perf_counter()
     data = await file.read()
     try:
-        image = await run_in_threadpool(decode, data)
+        tensor = await run_in_threadpool(preprocess, data)
     except ValueError:
         REQUESTS.labels(status="400").inc()
         raise HTTPException(status_code=400, detail="invalid image") from None
-    predictions = await run_in_threadpool(predict_one, image)
+    try:
+        predictions = await state["batcher"].submit(tensor)
+    except QueueFullError:
+        REQUESTS.labels(status="503").inc()
+        raise HTTPException(
+            status_code=503, detail="queue full", headers={"Retry-After": "1"}
+        ) from None
     elapsed = time.perf_counter() - start
     LATENCY.observe(elapsed)
     REQUESTS.labels(status="200").inc()
@@ -76,7 +93,12 @@ async def predict(file: UploadFile):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model_version": state.get("version")}
+    batcher = state.get("batcher")
+    return {
+        "status": "ok",
+        "model_version": state.get("version"),
+        "batching": asdict(batcher.config) if batcher else None,
+    }
 
 
 @app.get("/metrics")
