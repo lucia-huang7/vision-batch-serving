@@ -12,7 +12,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Subset
 
-from src.data import DATA_DIR, load_datasets, split_indices
+from src.data import DATA_DIR, load_datasets, split_indices, subsample
 from src.model import BACKBONES, build_model, get_device
 from src.train import DEFAULT_TRACKING_URI, evaluate
 
@@ -104,10 +104,12 @@ def leaderboard_markdown(rows, winner, settings):
     lines = [
         "# AutoML Results",
         "",
-        f"Optuna TPE search, {len(rows)} trials. Each trial trains on a "
-        f"{settings['subset_fraction']:.0%} class-balanced subset of the training split "
-        f"for {settings['epochs']} epochs and is scored on the validation split. "
-        "All trials are logged to MLflow.",
+        (
+            f"Optuna TPE search, {len(rows)} trials. Each trial trains on a "
+            f"{settings['subset_fraction']:.0%} class-balanced subset of the training split "
+            f"for {settings['epochs']} epochs and is scored on the validation split. "
+            "All trials are logged to MLflow."
+        ),
         "",
         "## Leaderboard",
         "",
@@ -125,20 +127,29 @@ def leaderboard_markdown(rows, winner, settings):
         best = by_backbone.get(row["backbone"])
         if best is None or row["val_top1"] > best["val_top1"]:
             by_backbone[row["backbone"]] = row
-    lines += ["", "## Best trial per backbone", "", "| Backbone | Val top-1 | ms/image |",
-              "| :--- | ---: | ---: |"]
+    lines += [
+        "",
+        "## Best trial per backbone",
+        "",
+        "| Backbone | Val top-1 | ms/image |",
+        "| :--- | ---: | ---: |",
+    ]
     for name, row in sorted(by_backbone.items(), key=lambda item: -item[1]["val_top1"]):
         lines.append(f"| {name} | {row['val_top1']:.4f} | {row['inference_ms_per_image']:.2f} |")
     lines += [
         "",
         "## Chosen algorithm",
         "",
-        f"**{winner['backbone']}** (trial {winner['trial']}, learning rate "
-        f"{winner['lr']:.2e}, weight decay {winner['weight_decay']:.2e}).",
+        (
+            f"**{winner['backbone']}** (trial {winner['trial']}, learning rate "
+            f"{winner['lr']:.2e}, weight decay {winner['weight_decay']:.2e})."
+        ),
         "",
-        f"Reason: highest validation top-1 of all trials ({winner['val_top1']:.4f}), "
-        f"at {winner['inference_ms_per_image']:.2f} ms per image on the search hardware. "
-        "The final model fine-tunes this backbone with these hyperparameters.",
+        (
+            f"Reason: highest validation top-1 of all trials ({winner['val_top1']:.4f}), "
+            f"at {winner['inference_ms_per_image']:.2f} ms per image on the search hardware. "
+            "The final model fine-tunes this backbone with these hyperparameters."
+        ),
         "",
     ]
     return "\n".join(lines)
@@ -150,14 +161,23 @@ def main():
     train_set, val_set, _ = load_datasets(args.data_dir)
     labels = [train_set.dataset._labels[i] for i in train_set.indices]
     train_subset = stratified_subset(train_set, labels, args.subset_fraction, args.seed)
-    if args.val_limit:
-        val_set = Subset(val_set, list(range(min(args.val_limit, len(val_set)))))
+    val_set = subsample(val_set, args.val_limit)
     pin_memory = device.type == "cuda"
     loaders = (
-        DataLoader(train_subset, args.batch_size, shuffle=True,
-                   num_workers=args.num_workers, pin_memory=pin_memory),
-        DataLoader(val_set, args.batch_size, shuffle=False,
-                   num_workers=args.num_workers, pin_memory=pin_memory),
+        DataLoader(
+            train_subset,
+            args.batch_size,
+            shuffle=True,
+            num_workers=args.num_workers,
+            pin_memory=pin_memory,
+        ),
+        DataLoader(
+            val_set,
+            args.batch_size,
+            shuffle=False,
+            num_workers=args.num_workers,
+            pin_memory=pin_memory,
+        ),
     )
     Path("mlruns").mkdir(exist_ok=True)
     mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
@@ -167,8 +187,9 @@ def main():
     def objective(trial):
         params = suggest(trial)
         with mlflow.start_run(run_name=f"trial-{trial.number}", nested=True):
-            mlflow.log_params({**params, "epochs": args.epochs,
-                               "subset_fraction": args.subset_fraction})
+            mlflow.log_params(
+                {**params, "epochs": args.epochs, "subset_fraction": args.subset_fraction}
+            )
             metrics = train_trial(params, loaders, args.epochs, device)
             mlflow.log_metrics(metrics)
         rows.append({"trial": trial.number, **params, **metrics})

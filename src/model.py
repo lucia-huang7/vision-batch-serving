@@ -58,8 +58,15 @@ def build_model(num_classes=NUM_CLASSES, pretrained=True, backbone=DEFAULT_BACKB
 def save_checkpoint(model, classes, path, version, backbone=DEFAULT_BACKBONE):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     state_dict = {name: tensor.cpu() for name, tensor in model.state_dict().items()}
-    torch.save({"state_dict": state_dict, "classes": list(classes),
-            "version": version, "backbone": backbone}, path)
+    torch.save(
+        {
+            "state_dict": state_dict,
+            "classes": list(classes),
+            "version": version,
+            "backbone": backbone,
+        },
+        path,
+    )
 
 
 def load_model(path=None, device=None):
