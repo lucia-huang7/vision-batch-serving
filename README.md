@@ -30,6 +30,99 @@ Build a food image classification API with automated training, deployment, and m
 - Prometheus / Grafana
 - GitHub Actions
 
+## Repository Structure
+
+```
+src/                 data split, preprocessing, model, training, serving, batching, EDA, image quality metrics
+tests/               unit and API tests (run in CI)
+scripts/             load testing and batching experiments
+notebooks/           executed EDA notebook
+reports/eda/         EDA figures, summary, validation rules and the monitoring baseline
+monitoring/          Prometheus configuration
+dags/                Airflow pipeline
+data/, artifacts/    dataset, model weights and intermediate outputs (not tracked in Git)
+```
+
+## Setup
+
+Python 3.12 with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv venv --python 3.12
+source .venv/bin/activate
+uv pip install -r requirements.txt
+pytest -q
+```
+
+Run every command from the repository root.
+
+## Data and EDA
+
+```bash
+python -m src.data
+```
+
+Downloads Food-101 (about 5 GB) into `data/` and prints the split sizes. The official training set is split 90/10 by class with seed 42 (68,175 train, 7,575 validation); the official test set (25,250 images) is kept for the final evaluation and the drift replay.
+
+```bash
+python -m src.eda
+jupyter nbconvert --to notebook --execute --inplace notebooks/eda.ipynb
+```
+
+`src.eda` measures every image in parallel (size, color mode, brightness, contrast, sharpness) and writes:
+
+| Output | Content |
+| :--- | :--- |
+| `reports/eda/overview.png` | class balance, image sizes, aspect ratios, quality distributions by split |
+| `reports/eda/correlation.png`, `class_brightness.png` | feature correlations, darkest and brightest classes |
+| `reports/eda/samples.png`, `quality_extremes.png` | sample images and quality outliers |
+| `reports/eda/summary.md` | dataset statistics |
+| `reports/eda/validation_rules.json` | data validation rules: allowed modes, size range, p1 to p99 quality ranges |
+| `reports/eda/split_psi.csv` | PSI of each quality metric, train against validation and test |
+| `reports/eda/quality_stats.csv` | per-image quality of the clean validation set, the drift monitoring baseline |
+
+Per-image statistics for all splits go to `artifacts/eda/image_stats.csv`; `python -m src.eda --reuse-stats` redraws the figures from it without re-reading the images. Brightness, contrast, sharpness and PSI are defined once in `src/image_stats.py` and shared by EDA, serving and drift monitoring.
+
+Key findings:
+
+- 101 balanced classes (675 train, 75 validation, 250 test images per class), so top-1 accuracy and macro-F1 are comparable
+- The longer side is 512 px for almost every image and only 0.01% have a shorter side below 224 px, so Resize 256 and CenterCrop 224 rarely upsample
+- 3 images are grayscale; serving converts every input to RGB
+- PSI between train, validation and test is below 0.003 for every quality metric, so drift in production is not an artifact of the splits
+- Median brightness ranges from 95 (mussels) to 138 (spaghetti carbonara), so a shift in class mix also moves the brightness distribution
+
+## Serving API and Dynamic Batching
+
+```bash
+uvicorn src.serve:app --host 0.0.0.0 --port 8000
+```
+
+| Variable | Default | Effect |
+| :--- | :--- | :--- |
+| `MODEL_PATH` | `artifacts/model.pt` | Checkpoint to serve; without it, an ImageNet ResNet-18 with a 101-class head is used as a placeholder |
+| `PLACEHOLDER_PRETRAINED` | `1` | Set to `0` to skip downloading ImageNet weights for the placeholder |
+| `MAX_BATCH_SIZE` | `8` | Largest batch sent to the model |
+| `MAX_WAIT_MS` | `5` | Longest time the first request in a batch waits for others |
+| `QUEUE_CAPACITY` | `64` | Requests that can wait for the model before new ones are rejected |
+
+Each request is decoded and preprocessed in a worker thread, then placed on a bounded asyncio queue. The batcher sends a batch as soon as it holds `MAX_BATCH_SIZE` requests or the first request has waited `MAX_WAIT_MS`, whichever comes first, and runs the model in a single dedicated inference thread so the event loop keeps accepting requests. When the queue is full, the API returns 503 with `Retry-After: 1` instead of letting latency grow without bound. `MAX_BATCH_SIZE=1` gives the unbatched baseline.
+
+| Endpoint | Description |
+| :--- | :--- |
+| `POST /predict` | Multipart image upload in field `file`; returns the top 3 labels with scores, the model version and the latency |
+| `GET /health` | Status, model version and the active batching configuration |
+| `GET /metrics` | Prometheus metrics |
+
+```bash
+curl -F "file=@some_food.jpg" http://localhost:8000/predict
+```
+
+```json
+{"predictions": [{"label": "ramen", "score": 0.91}, {"label": "pho", "score": 0.04}, {"label": "miso_soup", "score": 0.02}], "model_version": "1.0.0", "latency_ms": 18.4}
+```
+
+Serving metrics: `inference_requests_total{status}`, `inference_request_latency_seconds`, `inference_batch_size`, `inference_queue_depth`, `inference_rejected_total` and `gpu_memory_allocated_bytes`.
+
 ## Load Testing and Batching Experiments
 
 **Single load test** (API already running on port 8000). Prints throughput, P50/P95/P99 latency, rejected requests (503) and peak GPU memory:
