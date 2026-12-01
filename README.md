@@ -29,3 +29,38 @@ Build a food image classification API with automated training, deployment, and m
 - Single-GPU dynamic batching
 - Prometheus / Grafana
 - GitHub Actions
+
+## Load Testing and Batching Experiments
+
+**Single load test** (API already running on port 8000). Prints throughput, P50/P95/P99 latency, rejected requests (503) and peak GPU memory:
+
+```bash
+python scripts/load_test.py --concurrency 32 --warmup 10 --duration 60
+```
+
+The test is closed-loop: each of `--concurrency` clients sends a request, waits for the response, then sends the next. Requests completed during the warm-up are discarded. Images come from `data/food-101/images` if present (or `--images-dir`), otherwise synthetic JPEGs. Add `--csv <file> --tag key=value` to append the result to a CSV.
+
+**Full experiment matrix** on the GPU host: max batch size 1/4/8 x wait limit 5/20 ms x concurrency 1/8/32/64, 10 s warm-up, 60 s measurement, 3 repeats (72 runs, about 90 minutes). The API is restarted with `MAX_BATCH_SIZE` and `MAX_WAIT_MS` before each run.
+
+```bash
+scripts/run_experiments.sh                 # API started with uvicorn from the local environment
+MODE=docker scripts/run_experiments.sh     # API started from the vision-batch-serving image with --gpus all
+```
+
+Raw runs go to `reports/batching_runs.csv`; finished runs are skipped, so an interrupted matrix can be resumed. At the end, `scripts/summarize_results.py` writes `reports/batching_results.csv` (one row per configuration, mean over repeats), `reports/batching_summary.md` (configurations under the 500 ms P95 target and the highest-throughput configuration) and plots in `reports/figures/`. Matrix dimensions and timings can be overridden for a quick check, e.g. `DURATION=5 WARMUP=2 REPEATS=1 RUNS_CSV=/tmp/smoke.csv OUT_DIR=/tmp/smoke scripts/run_experiments.sh`.
+
+## Container
+
+The production image uses a CUDA base (`nvidia/cuda:12.6.3-base-ubuntu24.04`, Python 3.12) with pinned dependencies from `requirements-serve.txt`. It needs the NVIDIA Container Toolkit on the host.
+
+```bash
+docker build -t vision-batch-serving .
+docker run --gpus all -p 8000:8000 -v "$PWD/artifacts:/artifacts:ro" \
+    -e MAX_BATCH_SIZE=8 -e MAX_WAIT_MS=5 vision-batch-serving
+curl -F "file=@some_food.jpg" http://localhost:8000/predict
+
+# or the whole stack with the API on the GPU
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+```
+
+CI (`.github/workflows/ci.yml`) runs `ruff check`, `pytest` and a container build with a CPU smoke test of `/health` and `/predict` on every pull request and on `main`.

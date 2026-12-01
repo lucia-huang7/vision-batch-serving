@@ -1,0 +1,15 @@
+# GPU override for the API service, used on the GPU host:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+services:
+  api:
+    image: vision-batch-serving:latest
+    environment:
+      MAX_BATCH_SIZE: ${MAX_BATCH_SIZE:-8}
+      MAX_WAIT_MS: ${MAX_WAIT_MS:-5}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

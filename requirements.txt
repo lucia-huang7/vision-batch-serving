@@ -12,3 +12,5 @@ prometheus-client
 httpx
 pytest
 ruff
+matplotlib
+pandas
