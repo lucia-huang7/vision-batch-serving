@@ -1,10 +1,13 @@
 """Tests for the multi-backbone model builder and the AutoML helpers."""
 
+import json
+
 import pytest
 import torch
 
 from src.automl import leaderboard_markdown, pick_winner, stratified_subset
 from src.model import BACKBONES, build_model, head_name, load_model, save_checkpoint
+from src.train import parse_args
 
 
 @pytest.mark.parametrize("backbone", sorted(BACKBONES))
@@ -75,3 +78,19 @@ def test_leaderboard_names_winner():
     assert "## Chosen algorithm" in report
     assert "**mobilenet_v3_large**" in report
     assert report.count("| resnet18 |") >= 1
+
+
+def test_train_args_default_to_automl_winner(tmp_path):
+    config = tmp_path / "best.json"
+    config.write_text(
+        json.dumps({"backbone": "efficientnet_b0", "lr": 0.002, "weight_decay": 0.0003, "trial": 7})
+    )
+    args = parse_args(["--automl-config", str(config)])
+    assert (args.backbone, args.lr, args.weight_decay) == ("efficientnet_b0", 0.002, 0.0003)
+    overridden = parse_args(["--automl-config", str(config), "--lr", "0.1"])
+    assert overridden.lr == 0.1 and overridden.backbone == "efficientnet_b0"
+
+
+def test_train_args_without_config_keep_defaults():
+    args = parse_args([])
+    assert (args.backbone, args.lr, args.epochs) == ("resnet18", 3e-4, 5)
