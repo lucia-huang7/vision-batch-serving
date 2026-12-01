@@ -107,7 +107,7 @@ def leaderboard_markdown(rows, winner, settings):
         (
             f"Optuna TPE search, {len(rows)} trials. Each trial trains on a "
             f"{settings['subset_fraction']:.0%} class-balanced subset of the training split "
-            f"for {settings['epochs']} epochs and is scored on the validation split. "
+            f"for {settings['epochs']} epoch(s) and is scored on the validation split. "
             "All trials are logged to MLflow."
         ),
         "",
