@@ -1,6 +1,7 @@
 """Fine-tuning entry point with MLflow logging for the baseline and final model."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 
@@ -10,14 +11,36 @@ from sklearn.metrics import f1_score
 from torch import nn
 
 from src.data import make_loaders
-from src.model import build_model, get_device, save_checkpoint
+from src.model import (
+    BACKBONES,
+    DEFAULT_BACKBONE,
+    build_model,
+    get_device,
+    head_name,
+    save_checkpoint,
+)
 
-EXPERIMENT_NAME = "food101-resnet18"
+EXPERIMENT_NAME = "food101"
 DEFAULT_TRACKING_URI = "sqlite:///mlruns/mlflow.db"
 
 
-def parse_args():
+AUTOML_KEYS = ("backbone", "lr", "weight_decay")
+
+
+def load_automl_config(path):
+    """Read the AutoML winner (backbone, lr, weight_decay) written by src.automl."""
+    config = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {key: config[key] for key in AUTOML_KEYS}
+
+
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--automl-config",
+        default=None,
+        help="JSON from src.automl; sets backbone, lr and weight decay (flags still override)",
+    )
+    parser.add_argument("--backbone", default=DEFAULT_BACKBONE, choices=sorted(BACKBONES))
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--lr", type=float, default=3e-4)
@@ -28,7 +51,10 @@ def parse_args():
     parser.add_argument("--version", default="1.0.0")
     parser.add_argument("--run-name", default="final")
     parser.add_argument("--output", default="artifacts/model.pt")
-    return parser.parse_args()
+    known, _ = parser.parse_known_args(argv)
+    if known.automl_config:
+        parser.set_defaults(**load_automl_config(known.automl_config))
+    return parser.parse_args(argv)
 
 
 @torch.inference_mode()
@@ -51,10 +77,10 @@ def main():
     device = get_device()
     use_amp = device.type == "cuda"
     train_loader, val_loader, classes = make_loaders(args.batch_size, args.num_workers, args.limit)
-    model = build_model(len(classes)).to(device)
+    model = build_model(len(classes), backbone=args.backbone).to(device)
     if args.freeze_backbone:
         for name, parameter in model.named_parameters():
-            parameter.requires_grad = name.startswith("fc.")
+            parameter.requires_grad = name.startswith(head_name(args.backbone) + ".")
     parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
     optimizer = torch.optim.AdamW(parameters, lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
@@ -89,7 +115,7 @@ def main():
             print(f"epoch={epoch + 1} loss={loss.item():.4f} {metrics}")
             if metrics["val_top1"] > best_top1:
                 best_top1 = metrics["val_top1"]
-                save_checkpoint(model, classes, args.output, args.version)
+                save_checkpoint(model, classes, args.output, args.version, args.backbone)
         mlflow.log_metric("best_val_top1", best_top1)
         mlflow.log_artifact(args.output)
 
