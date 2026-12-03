@@ -2,12 +2,13 @@
 
 import asyncio
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import torch
 
-from src.metrics import BATCH_SIZE, QUEUE_DEPTH, REJECTED
+from src.metrics import BATCH_SIZE, MODEL_TIME, QUEUE_DEPTH, QUEUE_WAIT, REJECTED
 
 
 class QueueFullError(Exception):
@@ -50,7 +51,7 @@ class DynamicBatcher:
             except asyncio.CancelledError:
                 pass
         while self.queue and not self.queue.empty():
-            _, future = self.queue.get_nowait()
+            _, future, _ = self.queue.get_nowait()
             if not future.done():
                 future.set_exception(RuntimeError("batcher stopped"))
         if self.executor:
@@ -59,7 +60,7 @@ class DynamicBatcher:
     async def submit(self, tensor):
         future = asyncio.get_running_loop().create_future()
         try:
-            self.queue.put_nowait((tensor, future))
+            self.queue.put_nowait((tensor, future, time.perf_counter()))
         except asyncio.QueueFull:
             REJECTED.inc()
             raise QueueFullError from None
@@ -79,24 +80,30 @@ class DynamicBatcher:
                 break
             try:
                 batch.append(await asyncio.wait_for(self.queue.get(), remaining))
-            except TimeoutError:
+            except asyncio.TimeoutError:
                 break
         QUEUE_DEPTH.set(self.queue.qsize())
         return batch
 
     def _infer(self, tensors):
-        return self.infer_fn(torch.stack(tensors))
+        start = time.perf_counter()
+        results = self.infer_fn(torch.stack(tensors))
+        MODEL_TIME.observe(time.perf_counter() - start)
+        return results
 
     async def _run(self):
         loop = asyncio.get_running_loop()
         while True:
             batch = await self._collect()
             BATCH_SIZE.observe(len(batch))
-            job = loop.run_in_executor(self.executor, self._infer, [t for t, _ in batch])
+            dispatched = time.perf_counter()
+            for _, _, enqueued in batch:
+                QUEUE_WAIT.observe(dispatched - enqueued)
+            job = loop.run_in_executor(self.executor, self._infer, [t for t, _, _ in batch])
             await asyncio.wait([job])
             error = job.exception()
             results = None if error else job.result()
-            for index, (_, future) in enumerate(batch):
+            for index, (_, future, _) in enumerate(batch):
                 if future.done():
                     continue
                 if error:

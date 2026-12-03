@@ -12,7 +12,7 @@ from PIL import Image, UnidentifiedImageError
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from src.batcher import BatchConfig, DynamicBatcher, QueueFullError
-from src.metrics import GPU_MEMORY, LATENCY, REQUESTS
+from src.metrics import GPU_MEMORY, LATENCY, PREPROCESS_TIME, REQUESTS
 from src.model import get_device, load_model
 from src.preprocess import eval_transform
 
@@ -58,11 +58,14 @@ app = FastAPI(title="Vision Batch Serving", lifespan=lifespan)
 
 
 def preprocess(data):
+    start = time.perf_counter()
     try:
         image = Image.open(io.BytesIO(data)).convert("RGB")
     except (UnidentifiedImageError, OSError) as error:
         raise ValueError("invalid image") from error
-    return state["transform"](image)
+    tensor = state["transform"](image)
+    PREPROCESS_TIME.observe(time.perf_counter() - start)
+    return tensor
 
 
 @app.post("/predict")
