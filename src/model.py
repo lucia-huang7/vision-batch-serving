@@ -71,8 +71,24 @@ def save_checkpoint(model, classes, path, version, backbone=DEFAULT_BACKBONE):
     )
 
 
+def resolve_registry_checkpoint(uri):
+    """Download the checkpoint behind a registry URI such as models:/food101-classifier@champion."""
+    import mlflow
+
+    mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "sqlite:///mlruns/mlflow.db"))
+    local = Path(mlflow.artifacts.download_artifacts(artifact_uri=uri))
+    if local.is_dir():
+        files = sorted(local.glob("*.pt"))
+        if not files:
+            raise FileNotFoundError(f"no .pt checkpoint under {uri}")
+        local = files[0]
+    return local
+
+
 def load_model(path=None, device=None):
     device = device or get_device()
+    if path is None and os.environ.get("MODEL_URI"):
+        path = resolve_registry_checkpoint(os.environ["MODEL_URI"])
     path = Path(path or os.environ.get("MODEL_PATH", DEFAULT_MODEL_PATH))
     if path.exists():
         checkpoint = torch.load(path, map_location="cpu")

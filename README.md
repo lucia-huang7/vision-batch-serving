@@ -114,6 +114,27 @@ python -m src.train --automl-config artifacts/automl_best.json --epochs 5 \
 
 Use `--limit N` and a smaller `--batch-size` for a quick check on a small GPU. Explicit flags such as `--lr` override values read from `--automl-config`.
 
+## Evaluation and Registry
+
+```bash
+# 4. Score both models: validation, and the official test set once per model
+python -m src.evaluate --checkpoint artifacts/baseline.pt --name baseline --splits val test
+python -m src.evaluate --checkpoint artifacts/model.pt --name final --splits val test
+#    writes reports/model_metrics.md and reports/model_metrics.json
+
+# 5. Register both runs as food101-classifier (semver tags 0.1.0 and 1.0.0),
+#    point the champion alias at the highest semver and write MODEL_CARD.md
+python -m src.register
+```
+
+Registering twice does not create duplicate versions. To serve the champion instead of a local file, set a registry URI; the API downloads the checkpoint and reports its `model_version` in every response:
+
+```bash
+MODEL_URI="models:/food101-classifier@champion" uvicorn src.serve:app --port 8000
+```
+
+`MODEL_URI` uses `MLFLOW_TRACKING_URI` (default `sqlite:///mlruns/mlflow.db`). Without it the API loads `MODEL_PATH` (default `artifacts/model.pt`).
+
 ## Serving API and Dynamic Batching
 
 ```bash
@@ -123,6 +144,7 @@ uvicorn src.serve:app --host 0.0.0.0 --port 8000
 | Variable | Default | Effect |
 | :--- | :--- | :--- |
 | `MODEL_PATH` | `artifacts/model.pt` | Checkpoint to serve; without it, an ImageNet ResNet-18 with a 101-class head is used as a placeholder |
+| `MODEL_URI` | unset | Registry URI such as `models:/food101-classifier@champion`; takes precedence over `MODEL_PATH` (see Evaluation and Registry) |
 | `PLACEHOLDER_PRETRAINED` | `1` | Set to `0` to skip downloading ImageNet weights for the placeholder |
 | `MAX_BATCH_SIZE` | `8` | Largest batch sent to the model |
 | `MAX_WAIT_MS` | `5` | Longest time the first request in a batch waits for others |
