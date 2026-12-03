@@ -131,3 +131,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: With `out_dir` `.` the evaluate step would refuse to rescore the test set (guard) and a rerun would overwrite the real checkpoints, reports and registry from the XPU runs.
 - Consequences: WSL has no GPU access, so this runs on the CPU and may be very slow or hit the 8-hour `dagrun_timeout`. Nothing in the committed results depends on it. Airflow runs as a background process of this session and stops if the session ends.
 - Files affected: runs/airflow/ (git-ignored)
+
+## D-014: Resolve PR #12 and #13 merge conflicts by merging, keeping both README sections
+- Date: 2026-12-03
+- Status: Accepted
+- Context: PR #11 merged and `main` moved ahead (serving, batching, README). #12 and #13 both conflicted with `main` in README.md, and with each other, since each added a section before "Load Testing".
+- Options considered: rebase and force-push; merge `origin/main` into each branch; recreate the PRs.
+- Decision: Merged `origin/main` into `nathan-registry`, then `origin/nathan-registry` into `nathan-airflow`. Kept every README section (Evaluation and Registry, Airflow Pipeline, Serving API) and added a `MODEL_URI` row to the serving variables table.
+- Rationale: The plan forbids rebase and force-push, and merge commits keep the history for grading.
+- Consequences: Conflicts are gone; tests pass on the merged branches. Merge #12 first, then #13. `scripts/load_test.py` (not mine) fails `ruff format --check`, but CI only runs `ruff check`.
+- Files affected: README.md, decisions.md
