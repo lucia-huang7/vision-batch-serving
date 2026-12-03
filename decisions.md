@@ -111,3 +111,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: Reusing the CLIs keeps one code path. A per-run directory keeps the demo run from overwriting the real checkpoints and avoids the test-set-once guard. A full run would repeat about 3 hours of XPU training.
 - Consequences: The screenshot run used quick mode on CPU (tiny scores, by design). `full` mode with `out_dir` `.` is untested here. Airflow tests are skipped where Airflow is not installed (including CI).
 - Files affected: dags/food101_training.py, tests/test_dag.py, README.md, .gitignore, reports/airflow_dag_run.png
+
+## D-012: Nathan's CONTRIBUTIONS.md row goes on the Task 5 branch
+- Date: 2026-12-03
+- Status: Accepted
+- Context: Plan requires each person to fill in their row with PR links. PRs #11, #12 and #13 are still open.
+- Options considered: wait until the PRs merge; fill it in now and mark them open; separate branch and PR for the row.
+- Decision: Fill in the row now, listing #5-#7 as merged and #11-#13 as open, committed on `nathan-airflow` so it lands with PR #13.
+- Rationale: Avoids a fourth PR for one table row; the row states which PRs are still open instead of claiming them as merged.
+- Consequences: Update the open PRs to merged once they are. Only Nathan's row was edited.
+- Files affected: CONTRIBUTIONS.md
