@@ -101,3 +101,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: The serving and evaluation code already use the checkpoint dict format, so wrapping it in an MLflow flavor would add a conversion for no benefit. Generating the card keeps it in sync with the metrics.
 - Consequences: Registry lives in the local sqlite store (`mlruns/`), not the docker-compose MLflow server. Verified: champion resolves to 1.0.0 and `/predict` reports `model_version` 1.0.0. The PR for this branch also shows the commits of PR #11 until it is merged.
 - Files affected: src/register.py, src/model.py, tests/test_register.py, MODEL_CARD.md, README.md
+
+## D-011: Task 5 Airflow DAG design, run in WSL, on branch nathan-airflow
+- Date: 2026-12-03
+- Status: Accepted
+- Context: Plan task 5: a DAG with preprocess, AutoML, train, evaluate, register that completes in one run, with a screenshot. Airflow does not run on Windows and Docker Desktop was not running; WSL Ubuntu is available (Python 3.14, no sudo).
+- Options considered: Airflow in WSL; Airflow in Docker; PythonOperator tasks vs BashOperator calling the existing CLIs; always-full runs vs a quick mode.
+- Decision: Airflow 3.4.0 in WSL (`~/airflow-env`, Python 3.12 via uv) with a separate CPU training env (`~/vision-env`). BashOperator tasks call `python -m src.*` with `FOOD101_PYTHON`. Params: `mode` (`quick` default, `full`) and `out_dir` (default `runs/airflow/<run id>`, gitignored). The first run failed because manual runs have no `ts_nodash`; the run id is used instead.
+- Rationale: Reusing the CLIs keeps one code path. A per-run directory keeps the demo run from overwriting the real checkpoints and avoids the test-set-once guard. A full run would repeat about 3 hours of XPU training.
+- Consequences: The screenshot run used quick mode on CPU (tiny scores, by design). `full` mode with `out_dir` `.` is untested here. Airflow tests are skipped where Airflow is not installed (including CI).
+- Files affected: dags/food101_training.py, tests/test_dag.py, README.md, .gitignore, reports/airflow_dag_run.png
