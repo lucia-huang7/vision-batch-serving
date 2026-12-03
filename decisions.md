@@ -91,3 +91,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: Scratch files are machine-local; weights and data are git-ignored.
 - Consequences: AutoML winner efficientnet_b0 (val top-1 0.5341). Baseline val/test top-1 0.4048/0.4338; final val/test top-1 0.8222/0.8661, macro-F1 0.8217/0.8656. Test set scored once per model. The 70% target is met and the baseline is beaten.
 - Files affected: reports/automl_results.md, reports/model_metrics.md, reports/model_metrics.json, decisions.md
+
+## D-010: Task 4 registration design, on branch nathan-registry
+- Date: 2026-12-03
+- Status: Accepted
+- Context: Plan task 4: semver-tagged registration, `champion` alias, model card, API serving the champion.
+- Options considered: register MLflow model flavors; register the existing checkpoint file as a model version; one PR branch for tasks 4 and 5 vs one branch per task.
+- Decision: `src/register.py` registers each run's `.pt` artifact as a version of `food101-classifier` (idempotent by semver tag), sets `champion` to the highest semver and generates `MODEL_CARD.md` from `artifacts/automl_best.json` and `reports/model_metrics.json`. `src.model.load_model` honors `MODEL_URI` (e.g. `models:/food101-classifier@champion`), falling back to `MODEL_PATH`. Branches: `nathan-registry` for task 4, then a separate branch for task 5; both PRs into `main` with a merge commit.
+- Rationale: The serving and evaluation code already use the checkpoint dict format, so wrapping it in an MLflow flavor would add a conversion for no benefit. Generating the card keeps it in sync with the metrics.
+- Consequences: Registry lives in the local sqlite store (`mlruns/`), not the docker-compose MLflow server. Verified: champion resolves to 1.0.0 and `/predict` reports `model_version` 1.0.0. The PR for this branch also shows the commits of PR #11 until it is merged.
+- Files affected: src/register.py, src/model.py, tests/test_register.py, MODEL_CARD.md, README.md
