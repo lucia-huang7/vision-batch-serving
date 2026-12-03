@@ -1,4 +1,4 @@
-"""Closed-loop load test for the /predict endpoint.
+﻿"""Closed-loop load test for the /predict endpoint.
 
 Each of N workers sends one request, waits for the response, then sends the next one, so the
 number of in-flight requests always equals the concurrency. Requests that complete during the
@@ -150,7 +150,7 @@ async def poll_device_memory(stop_event, peak, interval=0.5):
             pass
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=interval)
-        except TimeoutError:
+        except asyncio.TimeoutError:  # noqa: UP041 - Python 3.10 compatibility
             pass
 
 
@@ -328,3 +328,5 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
+
+
