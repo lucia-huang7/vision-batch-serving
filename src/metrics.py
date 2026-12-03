@@ -31,3 +31,19 @@ OUT_OF_RANGE = Counter(
     "Request images outside the clean validation range",
     ["metric"],
 )
+STAGE_BUCKETS = (0.0005, 0.001, 0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5)
+PREPROCESS_TIME = Histogram(
+    "inference_preprocess_seconds",
+    "Image decode and transform time per request",
+    buckets=STAGE_BUCKETS,
+)
+QUEUE_WAIT = Histogram(
+    "inference_queue_wait_seconds",
+    "Time a request waits in the batching queue before its batch is dispatched",
+    buckets=STAGE_BUCKETS,
+)
+MODEL_TIME = Histogram(
+    "inference_model_seconds",
+    "Model forward and postprocessing time per batch",
+    buckets=STAGE_BUCKETS,
+)
