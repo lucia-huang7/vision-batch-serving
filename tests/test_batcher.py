@@ -157,3 +157,21 @@ def test_api_returns_503_when_queue_full(monkeypatch):
         )
     assert response.status_code == 503
     assert response.headers["Retry-After"] == "1"
+
+
+def test_stage_metrics_record_queue_wait_and_model_time():
+    def count(name):
+        return REGISTRY.get_sample_value(f"{name}_count") or 0.0
+
+    async def scenario():
+        batcher = DynamicBatcher(Recorder(), BatchConfig(4, 50.0, 64))
+        await batcher.start()
+        before = (count("inference_queue_wait_seconds"), count("inference_model_seconds"))
+        await submit_all(batcher, range(4))
+        after = (count("inference_queue_wait_seconds"), count("inference_model_seconds"))
+        await batcher.stop()
+        return before, after
+
+    (wait_before, model_before), (wait_after, model_after) = run(scenario())
+    assert wait_after - wait_before == 4
+    assert model_after - model_before == 1
