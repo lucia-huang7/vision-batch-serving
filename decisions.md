@@ -151,3 +151,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: Works on both platforms and with remote artifact stores, and each run's folder holds only its own checkpoint.
 - Consequences: Versions already registered on this machine keep their file source and still load (champion verified as 1.0.0). New registrations store the folder.
 - Files affected: src/register.py
+
+## D-016: Mark PRs #11 to #13 as merged in CONTRIBUTIONS.md
+- Date: 2026-12-03
+- Status: Accepted
+- Context: The user merged #11, #12 and #13 into `main`; the contributions row still listed them as open (D-012 follow-up).
+- Options considered: edit on a branch off `main` with a new PR; wait and batch with other changes.
+- Decision: Branch `nathan-contributions` off `origin/main`, change the PR list to all merged (#5, #6, #7, #11, #12, #13) and open a small PR.
+- Rationale: The file should only claim completed work, and `main` is now where the row lives.
+- Consequences: One more PR for the same row. Only Nathan's row was edited.
+- Files affected: CONTRIBUTIONS.md
