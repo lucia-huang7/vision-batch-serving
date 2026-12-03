@@ -43,18 +43,21 @@ def stratified_subset(dataset, labels, fraction, seed):
     return Subset(dataset, picked)
 
 
+def synchronize(device):
+    if device.type in ("cuda", "xpu"):
+        getattr(torch, device.type).synchronize()
+
+
 @torch.inference_mode()
 def inference_ms_per_image(model, device, repeats=5):
     model.eval()
     batch = torch.randn(TIMING_BATCH, 3, 224, 224, device=device)
     model(batch)
-    if device.type == "cuda":
-        torch.cuda.synchronize()
+    synchronize(device)
     start = time.perf_counter()
     for _ in range(repeats):
         model(batch)
-    if device.type == "cuda":
-        torch.cuda.synchronize()
+    synchronize(device)
     return (time.perf_counter() - start) / (repeats * TIMING_BATCH) * 1000
 
 
@@ -67,8 +70,8 @@ def train_trial(params, loaders, epochs, device):
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=max(1, epochs * len(train_loader))
     )
-    use_amp = device.type == "cuda"
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    use_amp = device.type in ("cuda", "xpu")
+    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
     criterion = nn.CrossEntropyLoss()
     for _ in range(epochs):
         model.train()
