@@ -102,6 +102,46 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Consequences: Registry lives in the local sqlite store (`mlruns/`), not the docker-compose MLflow server. Verified: champion resolves to 1.0.0 and `/predict` reports `model_version` 1.0.0. The PR for this branch also shows the commits of PR #11 until it is merged.
 - Files affected: src/register.py, src/model.py, tests/test_register.py, MODEL_CARD.md, README.md
 
+## D-011: Task 5 Airflow DAG design, run in WSL, on branch nathan-airflow
+- Date: 2026-12-03
+- Status: Accepted
+- Context: Plan task 5: a DAG with preprocess, AutoML, train, evaluate, register that completes in one run, with a screenshot. Airflow does not run on Windows and Docker Desktop was not running; WSL Ubuntu is available (Python 3.14, no sudo).
+- Options considered: Airflow in WSL; Airflow in Docker; PythonOperator tasks vs BashOperator calling the existing CLIs; always-full runs vs a quick mode.
+- Decision: Airflow 3.4.0 in WSL (`~/airflow-env`, Python 3.12 via uv) with a separate CPU training env (`~/vision-env`). BashOperator tasks call `python -m src.*` with `FOOD101_PYTHON`. Params: `mode` (`quick` default, `full`) and `out_dir` (default `runs/airflow/<run id>`, gitignored). The first run failed because manual runs have no `ts_nodash`; the run id is used instead.
+- Rationale: Reusing the CLIs keeps one code path. A per-run directory keeps the demo run from overwriting the real checkpoints and avoids the test-set-once guard. A full run would repeat about 3 hours of XPU training.
+- Consequences: The screenshot run used quick mode on CPU (tiny scores, by design). `full` mode with `out_dir` `.` is untested here. Airflow tests are skipped where Airflow is not installed (including CI).
+- Files affected: dags/food101_training.py, tests/test_dag.py, README.md, .gitignore, reports/airflow_dag_run.png
+
+## D-012: Nathan's CONTRIBUTIONS.md row goes on the Task 5 branch
+- Date: 2026-12-03
+- Status: Accepted
+- Context: Plan requires each person to fill in their row with PR links. PRs #11, #12 and #13 are still open.
+- Options considered: wait until the PRs merge; fill it in now and mark them open; separate branch and PR for the row.
+- Decision: Fill in the row now, listing #5-#7 as merged and #11-#13 as open, committed on `nathan-airflow` so it lands with PR #13.
+- Rationale: Avoids a fourth PR for one table row; the row states which PRs are still open instead of claiming them as merged.
+- Consequences: Update the open PRs to merged once they are. Only Nathan's row was edited.
+- Files affected: CONTRIBUTIONS.md
+
+## D-013: Start a full-mode Airflow run in the background, in its own run directory
+- Date: 2026-12-03
+- Status: Accepted
+- Context: User asked to start full mode in the background; it is not a blocker for the project.
+- Options considered: `out_dir` `.` (writes the project artifacts); default per-run directory.
+- Decision: Triggered `{"mode": "full"}` with the default `runs/airflow/<run id>` directory.
+- Rationale: With `out_dir` `.` the evaluate step would refuse to rescore the test set (guard) and a rerun would overwrite the real checkpoints, reports and registry from the XPU runs.
+- Consequences: WSL has no GPU access, so this runs on the CPU and may be very slow or hit the 8-hour `dagrun_timeout`. Nothing in the committed results depends on it. Airflow runs as a background process of this session and stops if the session ends.
+- Files affected: runs/airflow/ (git-ignored)
+
+## D-014: Resolve PR #12 and #13 merge conflicts by merging, keeping both README sections
+- Date: 2026-12-03
+- Status: Accepted
+- Context: PR #11 merged and `main` moved ahead (serving, batching, README). #12 and #13 both conflicted with `main` in README.md, and with each other, since each added a section before "Load Testing".
+- Options considered: rebase and force-push; merge `origin/main` into each branch; recreate the PRs.
+- Decision: Merged `origin/main` into `nathan-registry`, then `origin/nathan-registry` into `nathan-airflow`. Kept every README section (Evaluation and Registry, Airflow Pipeline, Serving API) and added a `MODEL_URI` row to the serving variables table.
+- Rationale: The plan forbids rebase and force-push, and merge commits keep the history for grading.
+- Consequences: Conflicts are gone; tests pass on the merged branches. Merge #12 first, then #13. `scripts/load_test.py` (not mine) fails `ruff format --check`, but CI only runs `ruff check`.
+- Files affected: README.md, decisions.md
+
 ## D-015: Register the run's artifact folder as the model version source
 - Date: 2026-12-03
 - Status: Accepted

@@ -135,6 +135,22 @@ MODEL_URI="models:/food101-classifier@champion" uvicorn src.serve:app --port 800
 
 `MODEL_URI` uses `MLFLOW_TRACKING_URI` (default `sqlite:///mlruns/mlflow.db`). Without it the API loads `MODEL_PATH` (default `artifacts/model.pt`).
 
+## Airflow Pipeline
+
+`dags/food101_training.py` chains the five stages in one DAG: `preprocess` (Food-101 download and split check), `automl`, `train` (baseline then final), `evaluate` and `register`. Airflow does not run natively on Windows; use Linux, WSL or the GPU host.
+
+```bash
+# Airflow 3.x in its own environment (see the Airflow install guide for the constraints file)
+export AIRFLOW__CORE__DAGS_FOLDER="$PWD/dags" AIRFLOW__CORE__LOAD_EXAMPLES=False
+export FOOD101_PYTHON=/path/to/training-env/bin/python   # interpreter that has requirements.txt
+airflow standalone                                        # UI on http://localhost:8080
+airflow dags unpause food101_training
+airflow dags trigger food101_training                     # quick mode, a few minutes on a CPU
+airflow dags trigger food101_training --conf '{"mode": "full", "out_dir": "."}'
+```
+
+`mode` is `quick` (3 trials, 1 epoch, small data limits; a smoke run that proves every stage) or `full` (the README settings above). Each run writes to `runs/airflow/<run id>` unless `out_dir` is set, so the test set is scored once per run directory; `out_dir` `.` with `full` produces the project artifacts. A successful run is in `reports/airflow_dag_run.png`.
+
 ## Serving API and Dynamic Batching
 
 ```bash
