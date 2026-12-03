@@ -75,7 +75,7 @@ def evaluate(model, loader, device):
 def main():
     args = parse_args()
     device = get_device()
-    use_amp = device.type == "cuda"
+    use_amp = device.type in ("cuda", "xpu")
     train_loader, val_loader, classes = make_loaders(args.batch_size, args.num_workers, args.limit)
     model = build_model(len(classes), backbone=args.backbone).to(device)
     if args.freeze_backbone:
@@ -86,7 +86,7 @@ def main():
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=max(1, args.epochs * len(train_loader))
     )
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
     criterion = nn.CrossEntropyLoss()
     Path("mlruns").mkdir(exist_ok=True)
     mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
@@ -101,7 +101,7 @@ def main():
             for images, labels in train_loader:
                 images, labels = images.to(device), labels.to(device)
                 optimizer.zero_grad(set_to_none=True)
-                with torch.autocast(device_type="cuda" if use_amp else "cpu", enabled=use_amp):
+                with torch.autocast(device_type=device.type, enabled=use_amp):
                     loss = criterion(model(images), labels)
                 scaler.scale(loss).backward()
                 scaler.step(optimizer)

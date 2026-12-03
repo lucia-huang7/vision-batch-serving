@@ -1,0 +1,93 @@
+# Decisions
+
+Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the OneDrive copy of the repo was deleted. Entries D-001 to D-005 below are summaries rebuilt from the session.
+
+## D-001: Run training and AutoML on the Intel Arc XPU
+- Date: 2026-12-02
+- Status: Accepted
+- Context: Machine has an Intel Arc B580 (PyTorch 2.15.0+xpu) and no CUDA GPU; code only handled CUDA and MPS.
+- Options considered: CPU-only; shared CUDA GPU host; add XPU support.
+- Decision: Add XPU support: `get_device()` returns `xpu` after CUDA; autocast enabled for cuda and xpu; `GradScaler` CUDA-only; XPU synchronize in `automl.py` timing.
+- Rationale: Smallest change that uses the local GPU without altering the CUDA path.
+- Consequences: Local training works on XPU; XPU timings not comparable to the CUDA host.
+- Files affected: src/model.py, src/train.py, src/automl.py (edits were uncommitted and lost with the OneDrive copy; must be reapplied)
+
+## D-002: Virtual environment reuses system XPU torch
+- Date: 2026-12-02
+- Status: Accepted
+- Context: Only Python 3.13 installed; system Python has working torch 2.15.0+xpu.
+- Options considered: fresh venv with new torch; venv with `--system-site-packages`.
+- Decision: `.venv` with `--system-site-packages`; other requirements installed into it.
+- Rationale: Avoids reinstalling the large XPU torch build.
+- Consequences: Depends on system torch; Python 3.13 instead of 3.12.
+- Files affected: .venv/ (lost; must be recreated)
+
+## D-003: Smoke test passed; AutoML with 15 trials on XPU
+- Date: 2026-12-02
+- Status: Accepted
+- Context: Food-101 downloaded; 512-image smoke run trained on `xpu`.
+- Options considered: 12 trials (minimum); 15 trials (README default).
+- Decision: `python -m src.automl --trials 15` with defaults.
+- Rationale: Margin over the 12-trial requirement.
+- Consequences: Winner efficientnet_b0 (trial 13, lr 9.51e-04, wd 2.01e-06, val top-1 0.5333); resnet18 best 0.4733, mobilenet_v3_large best 0.4587. Run took about 2 hours.
+- Files affected: reports/automl_results.md, artifacts/automl_best.json, mlruns/ (all lost)
+
+## D-004: Baseline and final training from the AutoML winner
+- Date: 2026-12-02
+- Status: Accepted
+- Context: AutoML winner chosen.
+- Options considered: README commands as written; deviate on lr/wd.
+- Decision: Baseline: frozen backbone, lr 3e-4, wd 1e-4, 1 epoch, v0.1.0. Final: full fine-tune with AutoML lr/wd, 5 epochs, v1.0.0.
+- Rationale: Matches plan and README.
+- Consequences: Baseline val top-1 0.411 / macro-F1 0.385. Final val top-1 0.824 / macro-F1 0.824 (met the 70% target and beat the baseline). Checkpoints lost with the OneDrive copy.
+- Files affected: artifacts/baseline.pt, artifacts/model.pt (lost)
+
+## D-005: Rerun final training after interruption
+- Date: 2026-12-02
+- Status: Accepted
+- Context: First final run killed after epoch 2 when the session ended; no resume option.
+- Options considered: use the epoch-2 checkpoint; rerun from scratch.
+- Decision: Rerun from scratch as a detached process.
+- Rationale: The cosine schedule must complete for a valid v1.0.0.
+- Consequences: About 30 extra minutes.
+- Files affected: artifacts/model.pt
+
+## D-006: Move the repo off OneDrive to the local C: drive
+- Date: 2026-12-03
+- Status: Accepted
+- Context: The repo, 5 GB dataset, venv and checkpoints sat inside OneDrive and used up the storage quota. The user deleted the OneDrive copy and recloned to `C:\Users\NJose\Desktop\vision-batch-serving`.
+- Options considered: keep on OneDrive with a larger plan; move everything to local disk.
+- Decision: Work only from `C:\Users\NJose\Desktop\vision-batch-serving`.
+- Rationale: Datasets, models and venvs should not sync to OneDrive.
+- Consequences: Data download, venv, XPU edits, AutoML, baseline, final training and evaluation results from 2026-12-02 are gone and must be redone. The `nathan-pipeline` branch is not yet checked out in the new clone.
+- Files affected: whole working directory
+
+## D-007: Rebuild pipeline in the new location with one detached driver script
+- Date: 2026-12-03
+- Status: Accepted
+- Context: After D-006 all results were lost. User approved redoing everything.
+- Options considered: run each stage by hand; one driver script.
+- Decision: Checked out `nathan-pipeline`, reapplied the D-001 XPU edits, rebuilt `.venv` (system-site-packages), and launched `run_pipeline.ps1` as a detached process: data download, AutoML (15 trials), baseline, final, then evaluation (val and once on test) for both models. The script stops at the first failing stage. Progress goes to `pipeline_status.log` and one `.log` per stage.
+- Rationale: Survives session restarts, and the test set is scored exactly once per model.
+- Consequences: About 3 hours. `run_pipeline.ps1` is untracked and shouldn't be committed.
+- Files affected: src/model.py, src/train.py, src/automl.py, run_pipeline.ps1
+
+## D-008: decisions.md is committed and pushed with the repo
+- Date: 2026-12-03
+- Status: Accepted
+- Context: The old rule in the global CLAUDE.md kept `decisions.md` local and never committed. The user wants it in the repository, and the file was already lost once when the working folder was deleted.
+- Options considered: keep it local only; commit and push it every time.
+- Decision: Always include `decisions.md` in commits and pushes. Never add it to `.gitignore` or `.git/info/exclude`. Updated the last bullet of the "Decision log" section in `C:\Users\NJose\.claude\CLAUDE.md`.
+- Rationale: The log is part of the project record, and committing it protects it from loss.
+- Consequences: Applies to every repo, not just this one. Supersedes the "personal and local" rule. Scratch files (`.log`, `run_pipeline.ps1`) are still left out of commits unless asked.
+- Files affected: C:\Users\NJose\.claude\CLAUDE.md, decisions.md
+
+## D-009: Pipeline results accepted and committed
+- Date: 2026-12-03
+- Status: Accepted
+- Context: Rebuilt pipeline (D-007) finished at 02:53 with all stages exit 0.
+- Options considered: commit everything including scratch files; commit only source, reports and decisions.md.
+- Decision: Commit the XPU edits, `reports/automl_results.md`, `reports/model_metrics.{md,json}` and `decisions.md`; leave out `run_pipeline.ps1`, logs, data and weights.
+- Rationale: Scratch files are machine-local; weights and data are git-ignored.
+- Consequences: AutoML winner efficientnet_b0 (val top-1 0.5341). Baseline val/test top-1 0.4048/0.4338; final val/test top-1 0.8222/0.8661, macro-F1 0.8217/0.8656. Test set scored once per model. The 70% target is met and the baseline is beaten.
+- Files affected: reports/automl_results.md, reports/model_metrics.md, reports/model_metrics.json, decisions.md
