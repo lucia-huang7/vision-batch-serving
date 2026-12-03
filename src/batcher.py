@@ -1,4 +1,4 @@
-"""Dynamic request batcher that flushes when the batch is full or the wait window expires."""
+﻿"""Dynamic request batcher that flushes when the batch is full or the wait window expires."""
 
 import asyncio
 import os
@@ -79,7 +79,7 @@ class DynamicBatcher:
                 break
             try:
                 batch.append(await asyncio.wait_for(self.queue.get(), remaining))
-            except TimeoutError:
+            except asyncio.TimeoutError:
                 break
         QUEUE_DEPTH.set(self.queue.qsize())
         return batch
@@ -103,3 +103,4 @@ class DynamicBatcher:
                     future.set_exception(error)
                 else:
                     future.set_result(results[index])
+
