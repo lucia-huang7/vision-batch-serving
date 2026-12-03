@@ -54,11 +54,12 @@ def register_run(client, name, run):
     for existing in client.search_model_versions(f"name = '{name}'"):
         if existing.tags.get("semver") == semver:
             return existing
-    checkpoint = Path(run.data.params["output"]).name
     top1 = run.data.metrics.get("best_val_top1")
     return client.create_model_version(
         name,
-        source=f"{run.info.artifact_uri}/{checkpoint}",
+        # The run's artifact folder, not the file: MLflow cannot download a single local file
+        # source on Linux. The folder holds only this run's checkpoint.
+        source=run.info.artifact_uri,
         run_id=run.info.run_id,
         tags={
             "semver": semver,

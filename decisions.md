@@ -101,3 +101,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: The serving and evaluation code already use the checkpoint dict format, so wrapping it in an MLflow flavor would add a conversion for no benefit. Generating the card keeps it in sync with the metrics.
 - Consequences: Registry lives in the local sqlite store (`mlruns/`), not the docker-compose MLflow server. Verified: champion resolves to 1.0.0 and `/predict` reports `model_version` 1.0.0. The PR for this branch also shows the commits of PR #11 until it is merged.
 - Files affected: src/register.py, src/model.py, tests/test_register.py, MODEL_CARD.md, README.md
+
+## D-015: Register the run's artifact folder as the model version source
+- Date: 2026-12-03
+- Status: Accepted
+- Context: CI (Linux) failed `test_registry_uri_resolves_to_the_champion_checkpoint` on PR #12 with "No such artifact: ''". MLflow cannot download a single local file source on Linux; it worked on Windows only because of the `file:///C:` URI form. Reproduced in WSL.
+- Options considered: register the file path (old behavior); register the run's artifact folder; skip the test on Linux.
+- Decision: `register_run` uses `run.info.artifact_uri` (the folder) as the version source. `resolve_registry_checkpoint` already picks the `.pt` inside a downloaded folder.
+- Rationale: Works on both platforms and with remote artifact stores, and each run's folder holds only its own checkpoint.
+- Consequences: Versions already registered on this machine keep their file source and still load (champion verified as 1.0.0). New registrations store the folder.
+- Files affected: src/register.py
