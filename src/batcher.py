@@ -79,7 +79,7 @@ class DynamicBatcher:
                 break
             try:
                 batch.append(await asyncio.wait_for(self.queue.get(), remaining))
-            except asyncio.TimeoutError:
+            except asyncio.TimeoutError:  # noqa: UP041 - Python 3.10 compatibility
                 break
         QUEUE_DEPTH.set(self.queue.qsize())
         return batch
@@ -103,4 +103,5 @@ class DynamicBatcher:
                     future.set_exception(error)
                 else:
                     future.set_result(results[index])
+
 
