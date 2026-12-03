@@ -150,7 +150,7 @@ async def poll_device_memory(stop_event, peak, interval=0.5):
             pass
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=interval)
-        except asyncio.TimeoutError:  # noqa: UP041 - Python 3.10 compatibility
+        except asyncio.TimeoutError:
             pass
 
 
