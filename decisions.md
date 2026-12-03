@@ -141,3 +141,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: The plan forbids rebase and force-push, and merge commits keep the history for grading.
 - Consequences: Conflicts are gone; tests pass on the merged branches. Merge #12 first, then #13. `scripts/load_test.py` (not mine) fails `ruff format --check`, but CI only runs `ruff check`.
 - Files affected: README.md, decisions.md
+
+## D-015: Register the run's artifact folder as the model version source
+- Date: 2026-12-03
+- Status: Accepted
+- Context: CI (Linux) failed `test_registry_uri_resolves_to_the_champion_checkpoint` on PR #12 with "No such artifact: ''". MLflow cannot download a single local file source on Linux; it worked on Windows only because of the `file:///C:` URI form. Reproduced in WSL.
+- Options considered: register the file path (old behavior); register the run's artifact folder; skip the test on Linux.
+- Decision: `register_run` uses `run.info.artifact_uri` (the folder) as the version source. `resolve_registry_checkpoint` already picks the `.pt` inside a downloaded folder.
+- Rationale: Works on both platforms and with remote artifact stores, and each run's folder holds only its own checkpoint.
+- Consequences: Versions already registered on this machine keep their file source and still load (champion verified as 1.0.0). New registrations store the folder.
+- Files affected: src/register.py
