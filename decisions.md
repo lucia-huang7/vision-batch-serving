@@ -121,3 +121,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: Avoids a fourth PR for one table row; the row states which PRs are still open instead of claiming them as merged.
 - Consequences: Update the open PRs to merged once they are. Only Nathan's row was edited.
 - Files affected: CONTRIBUTIONS.md
+
+## D-013: Start a full-mode Airflow run in the background, in its own run directory
+- Date: 2026-12-03
+- Status: Accepted
+- Context: User asked to start full mode in the background; it is not a blocker for the project.
+- Options considered: `out_dir` `.` (writes the project artifacts); default per-run directory.
+- Decision: Triggered `{"mode": "full"}` with the default `runs/airflow/<run id>` directory.
+- Rationale: With `out_dir` `.` the evaluate step would refuse to rescore the test set (guard) and a rerun would overwrite the real checkpoints, reports and registry from the XPU runs.
+- Consequences: WSL has no GPU access, so this runs on the CPU and may be very slow or hit the 8-hour `dagrun_timeout`. Nothing in the committed results depends on it. Airflow runs as a background process of this session and stops if the session ends.
+- Files affected: runs/airflow/ (git-ignored)
