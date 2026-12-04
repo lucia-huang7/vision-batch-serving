@@ -46,6 +46,10 @@ def test_health_and_metrics(client):
     assert "inference_requests_total" in text
     assert "inference_request_latency_seconds" in text
     assert "inference_queue_depth" in text
+    assert "image_quality_images_total" in text
+    assert "image_brightness_count" in text
+    assert "image_sharpness_count" in text
+    assert "prediction_confidence_count" in text
 
 
 def test_split_is_stratified_and_disjoint():

@@ -3,6 +3,9 @@
 from prometheus_client import Counter, Gauge, Histogram
 
 REQUESTS = Counter("inference_requests", "Inference requests by response status", ["status"])
+for status in ("200", "400", "503", "500"):
+    REQUESTS.labels(status=status)
+
 LATENCY = Histogram(
     "inference_request_latency_seconds",
     "End-to-end request latency in seconds",
@@ -47,3 +50,9 @@ MODEL_TIME = Histogram(
     "Model forward and postprocessing time per batch",
     buckets=STAGE_BUCKETS,
 )
+QUALITY_IMAGES = Counter("image_quality_images", "Successfully decoded images assessed for quality")
+PREDICTION_CONFIDENCE = Histogram(
+    "prediction_confidence", "Top-1 softmax confidence", buckets=tuple(i / 10 for i in range(1, 11))
+)
+DRIFT_PSI = Gauge("drift_psi", "Rolling PSI against clean validation", ["metric"])
+DRIFT_WINDOW_SIZE = Gauge("drift_window_size", "Successful predictions in rolling PSI window")

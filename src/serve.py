@@ -15,6 +15,7 @@ from src.batcher import BatchConfig, DynamicBatcher, QueueFullError
 from src.metrics import GPU_MEMORY, LATENCY, PREPROCESS_TIME, REQUESTS
 from src.model import get_device, load_model
 from src.preprocess import eval_transform
+from src.quality import QualityMonitor
 
 TOP_K = 3
 state = {}
@@ -45,6 +46,7 @@ async def lifespan(app):
         version=version,
         device=device,
         transform=eval_transform(),
+        quality=QualityMonitor(version),
     )
     batcher = DynamicBatcher(predict_batch, BatchConfig.from_env())
     await batcher.start()
@@ -63,9 +65,10 @@ def preprocess(data):
         image = Image.open(io.BytesIO(data)).convert("RGB")
     except (UnidentifiedImageError, OSError) as error:
         raise ValueError("invalid image") from error
+    quality = state["quality"].observe_image(image)
     tensor = state["transform"](image)
     PREPROCESS_TIME.observe(time.perf_counter() - start)
-    return tensor
+    return tensor, quality
 
 
 @app.post("/predict")
@@ -73,7 +76,7 @@ async def predict(file: UploadFile):
     start = time.perf_counter()
     data = await file.read()
     try:
-        tensor = await run_in_threadpool(preprocess, data)
+        tensor, quality = await run_in_threadpool(preprocess, data)
     except ValueError:
         REQUESTS.labels(status="400").inc()
         raise HTTPException(status_code=400, detail="invalid image") from None
@@ -84,6 +87,10 @@ async def predict(file: UploadFile):
         raise HTTPException(
             status_code=503, detail="queue full", headers={"Retry-After": "1"}
         ) from None
+    except Exception:
+        REQUESTS.labels(status="500").inc()
+        raise
+    state["quality"].observe_prediction(quality, predictions[0])
     elapsed = time.perf_counter() - start
     LATENCY.observe(elapsed)
     REQUESTS.labels(status="200").inc()
