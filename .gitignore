@@ -15,12 +15,9 @@ dist/
 .DS_Store
 # Dataset/model/generated runtime artifacts
 /data/
-/artifacts/
 /models/
-/mlruns/
 /mlartifacts/
 /runtime/
-*.pt
 *.pth
 *.ckpt
 *.onnx
