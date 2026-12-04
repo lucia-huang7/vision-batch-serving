@@ -161,3 +161,13 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 - Rationale: The file should only claim completed work, and `main` is now where the row lives.
 - Consequences: One more PR for the same row. Only Nathan's row was edited.
 - Files affected: CONTRIBUTIONS.md
+
+## D-017: Commit the final model weights to the repository
+- Date: 2026-12-04
+- Status: Accepted
+- Context: `artifacts/` and `*.pt` are gitignored, so teammates cloning the repo could not serve the trained model; the API fell back to the placeholder.
+- Options considered: share the file out of band (Drive or Slack); attach it to a GitHub Release; commit it to the repository.
+- Decision: Commit `artifacts/model.pt` (final 1.0.0, EfficientNet-B0, about 16.8 MB) with `git add -f`, leaving `.gitignore` unchanged. Baseline weights and the MLflow registry stay untracked.
+- Rationale: The user judged the size acceptable and wanted the model available to everyone from a plain clone.
+- Consequences: Every clone carries the weights permanently in history; retraining and committing a new model.pt adds another ~17 MB each time. Later changes to the file need `git add -f` or the existing tracked file is updated normally.
+- Files affected: artifacts/model.pt, decisions.md
