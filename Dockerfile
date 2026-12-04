@@ -34,8 +34,10 @@ RUN pip install --index-url "https://download.pytorch.org/whl/${TORCH_CUDA}" \
     && pip install -r requirements-serve.txt
 
 COPY src ./src
+COPY monitoring/quality_reference.json ./monitoring/quality_reference.json
 
 ENV MODEL_PATH=/artifacts/model.pt \
+    DRIFT_REFERENCE=/artifacts/drift_reference.json \
     MAX_BATCH_SIZE=8 \
     MAX_WAIT_MS=5
 
