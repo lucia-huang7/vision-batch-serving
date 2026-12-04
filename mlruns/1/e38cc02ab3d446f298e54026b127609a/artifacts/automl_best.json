@@ -1,0 +1,9 @@
+{
+  "trial": 13,
+  "backbone": "efficientnet_b0",
+  "lr": 0.0009510324534419668,
+  "weight_decay": 2.0099686179192842e-06,
+  "val_top1": 0.5341254125412541,
+  "val_macro_f1": 0.5203083596594347,
+  "inference_ms_per_image": 0.6854831249711424
+}

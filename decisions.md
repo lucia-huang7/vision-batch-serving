@@ -164,10 +164,20 @@ Note: the earlier decisions.md (D-001 to D-005) was lost on 2026-12-03 when the 
 
 ## D-017: Commit the final model weights to the repository
 - Date: 2026-12-04
-- Status: Accepted
+- Status: Superseded by D-018
 - Context: `artifacts/` and `*.pt` are gitignored, so teammates cloning the repo could not serve the trained model; the API fell back to the placeholder.
 - Options considered: share the file out of band (Drive or Slack); attach it to a GitHub Release; commit it to the repository.
 - Decision: Commit `artifacts/model.pt` (final 1.0.0, EfficientNet-B0, about 16.8 MB) with `git add -f`, leaving `.gitignore` unchanged. Baseline weights and the MLflow registry stay untracked.
 - Rationale: The user judged the size acceptable and wanted the model available to everyone from a plain clone.
 - Consequences: Every clone carries the weights permanently in history; retraining and committing a new model.pt adds another ~17 MB each time. Later changes to the file need `git add -f` or the existing tracked file is updated normally.
 - Files affected: artifacts/model.pt, decisions.md
+
+## D-018: Track all of artifacts/ and mlruns/
+- Date: 2026-12-04
+- Status: Accepted
+- Context: D-017 committed only `model.pt`; the user said to track everything instead.
+- Options considered: only `model.pt` (D-017); all of `artifacts/`; `artifacts/` and `mlruns/` with the gitignore rules removed.
+- Decision: Remove `/artifacts/`, `/mlruns/` and `*.pt` from `.gitignore` and commit `artifacts/` (33 MB) and `mlruns/` (120 MB, MLflow database and run checkpoints).
+- Rationale: The user wants the full set of training outputs available from a clone.
+- Consequences: About 150 MB added to history permanently; each retrain adds more. `mlruns/mlflow.db` stores absolute local artifact paths, so `MODEL_URI` still will not resolve on another machine; use `MODEL_PATH`. `/data/`, `/runs/` and logs stay ignored.
+- Files affected: .gitignore, artifacts/, mlruns/, decisions.md

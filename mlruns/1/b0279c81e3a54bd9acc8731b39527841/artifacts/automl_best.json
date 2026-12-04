@@ -1,0 +1,9 @@
+{
+  "trial": 2,
+  "backbone": "resnet18",
+  "lr": 0.0003,
+  "weight_decay": 0.0001,
+  "val_top1": 0.045,
+  "val_macro_f1": 0.018404262404262406,
+  "inference_ms_per_image": 13.465693906249854
+}
