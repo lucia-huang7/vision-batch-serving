@@ -1,0 +1,88 @@
+{
+  "model_version": "1.0.0",
+  "subset_sha256": "b7dd218da3461df1a3c667f25a896d6563fe20730e025928272e8c267e738bfa",
+  "scenarios": {
+    "clean": {
+      "n": 1010,
+      "psi": {
+        "brightness": 0.003848219024892324,
+        "sharpness": 0.005283603165965691,
+        "prediction_confidence": 0.019265084282528253,
+        "predicted_class": 0.026234098301206404
+      },
+      "out_of_range": {
+        "brightness": 0.016831683168316833,
+        "sharpness": 0.016831683168316833
+      },
+      "out_of_range_any": 0.032673267326732675,
+      "top1": 0.8643564356435643,
+      "firing_alerts": []
+    },
+    "a": {
+      "n": 1010,
+      "psi": {
+        "brightness": 8.279757567909623,
+        "sharpness": 5.939259354561599,
+        "prediction_confidence": 0.038920607621987256,
+        "predicted_class": 0.04364526629610832
+      },
+      "out_of_range": {
+        "brightness": 0.4772277227722772,
+        "sharpness": 0.3485148514851485
+      },
+      "out_of_range_any": 0.6712871287128713,
+      "top1": 0.8435643564356435,
+      "firing_alerts": [
+        "HighPSI:brightness",
+        "HighPSI:sharpness",
+        "ImageQualityDrift:brightness",
+        "ImageQualityDrift:sharpness"
+      ]
+    },
+    "ab": {
+      "n": 1010,
+      "psi": {
+        "brightness": 8.279757567909623,
+        "sharpness": 8.279757567909623,
+        "prediction_confidence": 0.37518494412929687,
+        "predicted_class": 0.12958721319018973
+      },
+      "out_of_range": {
+        "brightness": 0.47425742574257423,
+        "sharpness": 1.0
+      },
+      "out_of_range_any": 1.0,
+      "top1": 0.7277227722772277,
+      "firing_alerts": [
+        "HighPSI:brightness",
+        "HighPSI:prediction_confidence",
+        "HighPSI:sharpness",
+        "ImageQualityDrift:brightness",
+        "ImageQualityDrift:sharpness"
+      ]
+    },
+    "abc": {
+      "n": 1010,
+      "psi": {
+        "brightness": 8.279757567909623,
+        "sharpness": 8.279757567909623,
+        "prediction_confidence": 5.455296139684136,
+        "predicted_class": 3.146795368941911
+      },
+      "out_of_range": {
+        "brightness": 0.4792079207920792,
+        "sharpness": 0.9762376237623762
+      },
+      "out_of_range_any": 0.9900990099009901,
+      "top1": 0.15544554455445544,
+      "firing_alerts": [
+        "HighPSI:brightness",
+        "HighPSI:predicted_class",
+        "HighPSI:prediction_confidence",
+        "HighPSI:sharpness",
+        "ImageQualityDrift:brightness",
+        "ImageQualityDrift:sharpness"
+      ]
+    }
+  }
+}

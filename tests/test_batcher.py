@@ -142,6 +142,7 @@ def test_batched_logits_match_unbatched():
 def test_api_returns_503_when_queue_full(monkeypatch):
     monkeypatch.setenv("PLACEHOLDER_PRETRAINED", "0")
     monkeypatch.setenv("MODEL_PATH", "missing.pt")
+    monkeypatch.setenv("DRIFT_REFERENCE", "missing_drift_reference.json")
     from src.serve import app, state
 
     buffer = io.BytesIO()

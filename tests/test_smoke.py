@@ -14,6 +14,7 @@ from src.serve import app
 def client(monkeypatch):
     monkeypatch.setenv("PLACEHOLDER_PRETRAINED", "0")
     monkeypatch.setenv("MODEL_PATH", "missing.pt")
+    monkeypatch.setenv("DRIFT_REFERENCE", "missing_drift_reference.json")
     with TestClient(app) as test_client:
         yield test_client
 
