@@ -218,3 +218,40 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
 CI (`.github/workflows/ci.yml`) runs `ruff check`, `pytest` and a container build with a CPU smoke test of `/health` and `/predict` on every pull request and on `main`.
+
+## Monitoring and drift (Person D)
+
+The serving API measures brightness and Laplacian variance after the same resize/center crop as Person A's EDA (`src/image_stats.py`). `python -m scripts.build_quality_reference` regenerates `monitoring/quality_reference.json` from the 7,575-image clean validation CSV. The 1st/99th percentile bounds are brightness **46.407–178.519**, sharpness **45.185–1516.610**. Each decoded image contributes to quality counts; successful predictions also contribute to the bounded PSI window (last 1,010 successful requests, updated every 25 requests and every 1,010 requests, starting at 100). Model confidence is top-1 softmax score. Numeric PSI uses fixed validation deciles, categorical PSI uses all 101 labels plus an unknown bucket, and zero shares are floored and renormalized. PSI <0.1 is stable, 0.1–0.25 watch, >0.25 alarm. PSI is sample-size sensitive, especially for predicted class; a failed clean criterion is reported rather than hidden.
+
+Prometheus scrapes every five seconds; Grafana is provisioned automatically at <http://localhost:3000/d/vision-serving>. Alert state: <http://localhost:9090/alerts>. Alerts use a five-minute lookback for P95 latency (>500 ms), error rate (>5%), and individual quality out-of-range shares (>10%, minimum 100 assessed images); PSI alerts above 0.25. The error-rate threshold and minimum sample guard are implementation choices. PSI represents the latest completed window, not necessarily recent wall-clock traffic when idle. No external notification receiver is configured; alerts appear in Prometheus and Grafana. Keep the replay isolated from unrelated traffic.
+
+### GPU host replay (PowerShell or bash)
+
+1. Obtain the real `artifacts/model.pt` (champion version 1.0.0) from Person C and the Food-101 dataset (`data/food-101/`). Do not commit them. `python -m src.data` downloads the data if necessary. Install project requirements in the host environment. If an old `artifacts/drift_reference.json` belongs to another model, move it aside before startup.
+2. Start the stack using `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build`. Check `http://localhost:8000/health` reports the real model version (not `placeholder`). Check that the `api` target is UP at `http://localhost:9090/targets`. If using a host-native API, change the Prometheus scrape target to `host.docker.internal:8000` in a local config on Docker Desktop and start only Prometheus/Grafana; don't run two APIs on the same port.
+3. Calibrate the model-layer reference through the deployed API:
+
+   ```sh
+   python -m scripts.replay --calibrate --concurrency 4
+   docker compose restart api
+   ```
+
+   Calibration submits all 7,575 validation images, not test images. It saves `artifacts/drift_reference.json` locally, mounted into the API container. The restart loads the model-layer reference and clears the rolling window. Confirm the same checkpoint/version is used throughout. Allow at least two Prometheus scrapes after restarting before the clean replay.
+4. Open Grafana and the Prometheus alert page. Record the dashboard and replay terminal during each demo. Run:
+
+   ```sh
+   python -m scripts.replay --scenario clean --pause
+   python -m scripts.replay --scenario changed --pause
+   ```
+
+   Each scenario reuses the same seed-42, class-balanced test subset (1,010 images), paced over at least 310 seconds to cover the five-minute alert lookback. Clean uses original JPEG bytes; A multiplies brightness by 0.4; A+B also blurs with Gaussian radius 2; A+B+C also re-encodes as JPEG quality 10. A and A+B use lossless PNG to avoid accidental JPEG corruption. Accuracy is computed from actual `/predict` top-1 labels. Any HTTP failure stops the run rather than silently omitting examples. The script captures live firing alerts after a scrape/evaluation wait, writes `reports/drift_results.md` and `reports/drift_results.json` incrementally, and pauses for screenshots. Keep pauses short to retain meaningful five-minute rates. If needed, `--scenario a`, `ab`, or `abc` reruns an individual changed scenario after clean; do not use a short `--duration` for final alert evidence. Only the same model version and deterministic subset may be combined in a report.
+5. Capture screenshots showing clean PSI/no image-quality alert and each changed scenario's PSI/alert, plus two videos (clean and changed-data). Include the replay terminal showing actual/predicted labels and running top-1, and Grafana. Verify report completion checks before committing the reports/screenshots; share videos by the course-approved method.
+
+### Local checks
+
+```sh
+python -m pytest -q tests/test_drift_monitoring.py tests/test_replay.py tests/test_image_stats.py tests/test_smoke.py
+ruff check .
+```
+
+The clean and corrupted accuracy values cannot be inferred from the full test set score in the model report. They must come from these replay requests. Adding per-request quality monitoring can also affect serving performance: older batching results were collected without this added monitoring, so do not claim identical throughput without rerunning a representative configuration.
