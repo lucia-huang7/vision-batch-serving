@@ -23,7 +23,7 @@ Build a food image classification API with automated training, deployment, and m
 
 ## Tech Stack
 
-- PyTorch / ResNet-18
+- PyTorch / EfficientNet-B0
 - Airflow / MLflow
 - FastAPI / Docker
 - Single-GPU dynamic batching
